@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GUI SSH clients written in Rust</title>
+<style>
+  :root { --bg:#fff; --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --head:#f6f8fa; --link:#0969da; --chip:#eef1f4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9198a1; --line:#30363d; --head:#151b23; --link:#4493f8; --chip:#212830; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  input { flex: 1; min-width: 200px; }
+  .count { color: var(--muted); margin-left: auto; }
+  .wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  th { background: var(--head); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th .arrow { color: var(--muted); font-size: 11px; }
+  td.date { font-variant-numeric: tabular-nums; color: var(--muted); }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .chip { background: var(--chip); border-radius: 10px; padding: 1px 8px; font-size: 12px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>GUI SSH clients written in Rust</h1>
+  <p class="sub">Open-source GitHub projects with more than one star. Data collected on 2026-12-10.</p>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Filter by name…" aria-label="Filter by name">
+    <select id="ui" aria-label="Filter by UI"><option value="">All UI frameworks</option></select>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr>
+        <th data-k="repository">Repository <span class="arrow"></span></th>
+        <th data-k="stars" class="num">Stars <span class="arrow"></span></th>
+        <th data-k="forks" class="num">Forks <span class="arrow"></span></th>
+        <th data-k="first_commit">First commit <span class="arrow"></span></th>
+        <th data-k="last_commit">Last commit <span class="arrow"></span></th>
+        <th data-k="ui">UI <span class="arrow"></span></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <footer>
+    Stars and forks: GitHub API. Commit dates: default branch history. Raw data: <a href="data.csv">data.csv</a>.
+    Included: desktop or mobile apps with a GUI whose main purpose is SSH connections and whose code is Rust (including Tauri apps with a Rust backend). Excluded: forks, TUI/CLI tools, libraries, database clients, tunnel and key managers, SFTP-only tools.
+  </footer>
+</main>
+<script>
+let data = [], sortKey = "stars", sortDir = -1;
+const $ = id => document.getElementById(id);
+function parseCSV(text) {
+  const lines = text.trim().split("\n");
+  const head = lines.shift().split(",");
+  return lines.map(l => {
+    const cells = l.split(",");
+    const o = {};
+    head.forEach((h, i) => o[h] = cells[i]);
+    o.stars = +o.stars; o.forks = +o.forks;
+    return o;
+  });
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function render() {
+  const q = $("q").value.trim().toLowerCase(), ui = $("ui").value;
+  const rows = data
+    .filter(r => (!q || r.repository.toLowerCase().includes(q)) && (!ui || r.ui === ui))
+    .sort((a, b) => {
+      const x = a[sortKey], y = b[sortKey];
+      return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * sortDir;
+    });
+  $("rows").innerHTML = rows.map(r => `<tr>
+    <td><a href="https://github.com/${esc(r.repository)}" target="_blank" rel="noopener">${esc(r.repository)}</a></td>
+    <td class="num">${r.stars}</td><td class="num">${r.forks}</td>
+    <td class="date">${esc(r.first_commit)}</td><td class="date">${esc(r.last_commit)}</td>
+    <td><span class="chip">${esc(r.ui)}</span></td></tr>`).join("");
+  $("count").textContent = `${rows.length} of ${data.length}`;
+  document.querySelectorAll("th").forEach(th => {
+    th.querySelector(".arrow").textContent = th.dataset.k === sortKey ? (sortDir > 0 ? "▲" : "▼") : "";
+  });
+}
+document.querySelectorAll("th").forEach(th => th.addEventListener("click", () => {
+  const k = th.dataset.k;
+  if (k === sortKey) sortDir = -sortDir;
+  else { sortKey = k; sortDir = (k === "stars" || k === "forks" || k.endsWith("commit")) ? -1 : 1; }
+  render();
+}));
+$("q").addEventListener("input", render);
+$("ui").addEventListener("change", render);
+fetch("data.csv").then(r => r.text()).then(t => {
+  data = parseCSV(t);
+  [...new Set(data.map(r => r.ui))].sort().forEach(u => $("ui").insertAdjacentHTML("beforeend", `<option>${esc(u)}</option>`));
+  render();
+});
+</script>
+</body>
+</html>
